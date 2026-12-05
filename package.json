@@ -10,7 +10,7 @@
     "sync": "tsx src/main.ts sync",
     "summarize": "tsx src/main.ts summarize",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vp test run"
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",
@@ -21,6 +21,11 @@
     "@types/node": "^24.3.0",
     "tsx": "^4.20.5",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.4"
+    "vite-plus": "1.9.0",
+    "vitest": "5.1.2"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
+    "vitest": "5.1.2"
   }
 }

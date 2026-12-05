@@ -1,13 +1,6 @@
-export type NetdiskFailureStage =
-  | 'auth'
-  | 'directory'
-  | 'upload'
-  | 'share'
-  | 'cleanup'
-  | 'configuration'
-  | 'unknown'
+export type NetdiskFailureStage = "auth" | "directory" | "upload" | "share" | "cleanup" | "configuration" | "unknown"
 
-export type NetdiskErrorDetailLevel = 'diagnostic' | 'summary'
+export type NetdiskErrorDetailLevel = "diagnostic" | "summary"
 
 export interface NetdiskFailureRequestDiagnostics {
   method?: string
@@ -29,7 +22,7 @@ export interface NetdiskFailureProviderDiagnostics {
 }
 
 export interface NetdiskFailureTransportDiagnostics {
-  type?: 'network' | 'invalid_json' | 'unknown'
+  type?: "network" | "invalid_json" | "unknown"
   message?: string | null
   causes?: string[]
 }
@@ -52,7 +45,7 @@ export interface NetdiskFailureRecentLogEntry {
 }
 
 export interface NetdiskFailureRedactionDiagnostics {
-  mode: 'sanitized'
+  mode: "sanitized"
   headersRedacted?: string[]
   queryRedacted?: boolean
   bodyTruncated?: boolean
@@ -145,7 +138,7 @@ export interface NetdiskUploadFailure {
   diagnostics?: NetdiskFailureDiagnostics
 }
 
-export type ReleaseSyncRecordStatus = 'synced' | 'download_failed' | 'upload_failed'
+export type ReleaseSyncRecordStatus = "synced" | "download_failed" | "upload_failed"
 
 export interface ReleaseSyncRecord {
   repositoryKey: string
@@ -181,7 +174,7 @@ export interface ReleaseSyncManifest {
   blobPath?: string
 }
 
-export type ReleaseSyncManifestIndexStatus = 'synced' | 'failed' | 'awaiting_evidence'
+export type ReleaseSyncManifestIndexStatus = "synced" | "failed" | "awaiting_evidence"
 
 export interface ReleaseSyncManifestIndexReleaseEntry {
   repositoryKey: string
@@ -221,10 +214,7 @@ export interface ReleaseSyncManifestIndex {
   blobPath?: string
 }
 
-export type ReleaseSyncAssetOutcomeStatus =
-  | ReleaseSyncRecordStatus
-  | 'skipped'
-  | 'metadata_failed'
+export type ReleaseSyncAssetOutcomeStatus = ReleaseSyncRecordStatus | "skipped" | "metadata_failed"
 
 export interface ReleaseSyncAssetOutcome {
   repositoryKey: string
@@ -274,11 +264,7 @@ export interface MetadataPublicationFailure {
   occurredAt: string
 }
 
-export type WorkflowRunConclusion =
-  | 'success'
-  | 'noop'
-  | 'partial_failure'
-  | 'failure'
+export type WorkflowRunConclusion = "success" | "noop" | "partial_failure" | "failure"
 
 export interface ReleaseSyncRunSummary {
   startedAt: string

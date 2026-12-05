@@ -1,9 +1,9 @@
-import path from 'node:path'
+import path from "node:path"
 
-export const defaultAssetBlacklistPatterns = ['*.yaml', '*.yml'] as const
+export const defaultAssetBlacklistPatterns = ["*.yaml", "*.yml"] as const
 
 function normalizeAssetPath(assetPath: string) {
-  return assetPath.replaceAll('\\', '/').replace(/^\/+/, '')
+  return assetPath.replaceAll("\\", "/").replace(/^\/+/, "")
 }
 
 export function assetBasename(assetPath: string) {
@@ -11,23 +11,23 @@ export function assetBasename(assetPath: string) {
 }
 
 function escapeForRegularExpression(value: string) {
-  return value.replace(/[|\\{}()[\]^$+?.]/g, '\\$&')
+  return value.replace(/[|\\{}()[\]^$+?.]/g, "\\$&")
 }
 
 export function createCaseInsensitiveGlobRegExp(pattern: string) {
-  let regularExpression = '^'
+  let regularExpression = "^"
 
   for (const character of pattern) {
-    if (character === '*') {
-      regularExpression += '.*'
-    } else if (character === '?') {
-      regularExpression += '.'
+    if (character === "*") {
+      regularExpression += ".*"
+    } else if (character === "?") {
+      regularExpression += "."
     } else {
       regularExpression += escapeForRegularExpression(character)
     }
   }
 
-  return new RegExp(`${regularExpression}$`, 'i')
+  return new RegExp(`${regularExpression}$`, "i")
 }
 
 export function validateAssetBlacklistPattern(pattern: string) {
@@ -39,10 +39,7 @@ export function validateAssetBlacklistPattern(pattern: string) {
   }
 }
 
-export function findMatchingAssetBlacklistPattern(
-  assetPath: string,
-  patterns: readonly string[] | undefined,
-) {
+export function findMatchingAssetBlacklistPattern(assetPath: string, patterns: readonly string[] | undefined) {
   const name = assetBasename(assetPath)
   return patterns?.find((pattern) => createCaseInsensitiveGlobRegExp(pattern).test(name))
 }

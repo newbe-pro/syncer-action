@@ -7,7 +7,7 @@ import {
   type NetdiskUploadRequest,
   type NetdiskCleanupRequest,
   type NetdiskCleanupResult,
-} from './release-sync-contracts'
+} from "./release-sync-contracts"
 
 const maxRecentRetryLogs = 3
 
@@ -17,18 +17,11 @@ export interface NetdiskProvider {
   cleanupVersions?(request: NetdiskCleanupRequest): Promise<NetdiskCleanupResult>
 }
 
-function formatNetdiskUploadFailureMessage(
-  providerName: string,
-  stage: NetdiskFailureStage,
-  asset: GitHubReleaseAsset,
-  message: string,
-) {
+function formatNetdiskUploadFailureMessage(providerName: string, stage: NetdiskFailureStage, asset: GitHubReleaseAsset, message: string) {
   return `${providerName} ${stage} failed for ${asset.repositoryKey}:${asset.assetName}: ${message}`
 }
 
-function normalizeFailureDiagnostics(
-  diagnostics: NetdiskFailureDiagnostics | undefined,
-): NetdiskFailureDiagnostics | undefined {
+function normalizeFailureDiagnostics(diagnostics: NetdiskFailureDiagnostics | undefined): NetdiskFailureDiagnostics | undefined {
   if (!diagnostics) {
     return undefined
   }
@@ -57,24 +50,9 @@ export class NetdiskProviderError extends Error {
   readonly assetName: string
   readonly diagnostics?: NetdiskFailureDiagnostics
 
-  constructor(options: {
-    providerName: string
-    stage: NetdiskFailureStage
-    asset: GitHubReleaseAsset
-    message: string
-    cause?: unknown
-    diagnostics?: NetdiskFailureDiagnostics
-  }) {
-    super(
-      formatNetdiskUploadFailureMessage(
-        options.providerName,
-        options.stage,
-        options.asset,
-        options.message,
-      ),
-      options.cause ? { cause: options.cause } : undefined,
-    )
-    this.name = 'NetdiskProviderError'
+  constructor(options: { providerName: string; stage: NetdiskFailureStage; asset: GitHubReleaseAsset; message: string; cause?: unknown; diagnostics?: NetdiskFailureDiagnostics }) {
+    super(formatNetdiskUploadFailureMessage(options.providerName, options.stage, options.asset, options.message), options.cause ? { cause: options.cause } : undefined)
+    this.name = "NetdiskProviderError"
     this.providerName = options.providerName
     this.stage = options.stage
     this.repositoryKey = options.asset.repositoryKey
@@ -85,13 +63,7 @@ export class NetdiskProviderError extends Error {
   }
 }
 
-export function createNetdiskProviderError(options: {
-  providerName: string
-  stage: NetdiskFailureStage
-  asset: GitHubReleaseAsset
-  error: unknown
-  diagnostics?: NetdiskFailureDiagnostics
-}) {
+export function createNetdiskProviderError(options: { providerName: string; stage: NetdiskFailureStage; asset: GitHubReleaseAsset; error: unknown; diagnostics?: NetdiskFailureDiagnostics }) {
   if (options.error instanceof NetdiskProviderError) {
     if (!options.error.diagnostics && options.diagnostics) {
       return new NetdiskProviderError({
@@ -106,12 +78,7 @@ export function createNetdiskProviderError(options: {
     return options.error
   }
 
-  const message =
-    options.error instanceof Error
-      ? options.error.message
-      : typeof options.error === 'string'
-        ? options.error
-        : 'Unknown netdisk upload error.'
+  const message = options.error instanceof Error ? options.error.message : typeof options.error === "string" ? options.error : "Unknown netdisk upload error."
 
   return new NetdiskProviderError({
     providerName: options.providerName,
@@ -123,18 +90,13 @@ export function createNetdiskProviderError(options: {
   })
 }
 
-export function normalizeNetdiskUploadError(
-  providerName: string,
-  asset: GitHubReleaseAsset,
-  error: unknown,
-  occurredAt = new Date(),
-): NetdiskUploadFailure {
+export function normalizeNetdiskUploadError(providerName: string, asset: GitHubReleaseAsset, error: unknown, occurredAt = new Date()): NetdiskUploadFailure {
   const normalizedError =
     error instanceof NetdiskProviderError
       ? error
       : createNetdiskProviderError({
           providerName,
-          stage: 'upload',
+          stage: "upload",
           asset,
           error,
         })
@@ -152,26 +114,22 @@ export function normalizeNetdiskUploadError(
   }
 }
 
-export function assertValidNetdiskUploadReceipt(
-  providerName: string,
-  asset: GitHubReleaseAsset,
-  receipt: NetdiskUploadReceipt,
-) {
+export function assertValidNetdiskUploadReceipt(providerName: string, asset: GitHubReleaseAsset, receipt: NetdiskUploadReceipt) {
   if (!receipt.remoteFileId.trim()) {
     throw new NetdiskProviderError({
       providerName,
-      stage: 'upload',
+      stage: "upload",
       asset,
-      message: 'Provider returned an empty remoteFileId.',
+      message: "Provider returned an empty remoteFileId.",
     })
   }
 
   if (!receipt.shareUrl.trim()) {
     throw new NetdiskProviderError({
       providerName,
-      stage: 'share',
+      stage: "share",
       asset,
-      message: 'Provider returned an empty shareUrl.',
+      message: "Provider returned an empty shareUrl.",
     })
   }
 

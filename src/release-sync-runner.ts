@@ -1,15 +1,7 @@
-import { describeLocalFile } from './file-digest'
-import {
-  defaultAssetBlacklistPatterns,
-  findMatchingAssetBlacklistPattern,
-} from './asset-blacklist'
-import { type GitHubReleaseSource } from './github-release-source'
-import {
-  NetdiskProviderError,
-  assertValidNetdiskUploadReceipt,
-  normalizeNetdiskUploadError,
-  type NetdiskProvider,
-} from './netdisk-provider'
+import { describeLocalFile } from "./file-digest"
+import { defaultAssetBlacklistPatterns, findMatchingAssetBlacklistPattern } from "./asset-blacklist"
+import { type GitHubReleaseSource } from "./github-release-source"
+import { NetdiskProviderError, assertValidNetdiskUploadReceipt, normalizeNetdiskUploadError, type NetdiskProvider } from "./netdisk-provider"
 import {
   type GitHubReleaseAsset,
   type MetadataPublicationFailure,
@@ -22,11 +14,8 @@ import {
   type ReleaseSyncRepositorySummary,
   type ReleaseSyncRunFailure,
   type ReleaseSyncRunSummary,
-} from './release-sync-contracts'
-import {
-  MetadataPublicationError,
-  type ReleaseSyncMetadataStore,
-} from './metadata/r2-manifest-store'
+} from "./release-sync-contracts"
+import { MetadataPublicationError, type ReleaseSyncMetadataStore } from "./metadata/r2-manifest-store"
 
 interface Logger {
   info?(message: string): void
@@ -35,10 +24,7 @@ interface Logger {
 }
 
 export interface ReleaseSyncRunner {
-  run(options?: {
-    signal?: AbortSignal
-    onAssetStart?(asset: GitHubReleaseAsset): Promise<void> | void
-  }): Promise<ReleaseSyncRunSummary>
+  run(options?: { signal?: AbortSignal; onAssetStart?(this: void, asset: GitHubReleaseAsset): Promise<void> | void }): Promise<ReleaseSyncRunSummary>
 }
 
 interface ProcessedAssetResult {
@@ -49,19 +35,19 @@ interface ProcessedAssetResult {
 
 function isScriptAsset(assetName: string) {
   const normalizedAssetName = assetName.toLowerCase()
-  return normalizedAssetName.endsWith('.sh') || normalizedAssetName.endsWith('.ps1')
+  return normalizedAssetName.endsWith(".sh") || normalizedAssetName.endsWith(".ps1")
 }
 
 function formatBytes(bytes: number) {
   if (!Number.isFinite(bytes) || bytes < 0) {
-    return 'unknown size'
+    return "unknown size"
   }
 
   if (bytes < 1024) {
     return `${bytes} B`
   }
 
-  const units = ['KiB', 'MiB', 'GiB', 'TiB']
+  const units = ["KiB", "MiB", "GiB", "TiB"]
   let value = bytes / 1024
   let unitIndex = 0
   while (value >= 1024 && unitIndex < units.length - 1) {
@@ -72,25 +58,23 @@ function formatBytes(bytes: number) {
   return `${value.toFixed(value >= 100 ? 0 : value >= 10 ? 1 : 2)} ${units[unitIndex]}`
 }
 
-function formatDiagnosticsForLog(
-  diagnostics: NetdiskFailureDiagnostics | null | undefined,
-): string {
+function formatDiagnosticsForLog(diagnostics: NetdiskFailureDiagnostics | null | undefined): string {
   if (!diagnostics) {
-    return ''
+    return ""
   }
 
   const segments: string[] = []
 
   const request = diagnostics.request
   if (request?.method || request?.host || request?.path) {
-    const location = [request?.host, request?.path].filter(Boolean).join('')
-    segments.push(`${request?.method ?? 'REQUEST'} ${location}`.trim())
+    const location = [request?.host, request?.path].filter(Boolean).join("")
+    segments.push(`${request?.method ?? "REQUEST"} ${location}`.trim())
   }
 
   const response = diagnostics.response
   if (response?.status || response?.statusText || response?.bodyExcerpt) {
-    const status = [response?.status, response?.statusText].filter(Boolean).join(' ')
-    segments.push(status ? `response ${status}` : 'response')
+    const status = [response?.status, response?.statusText].filter(Boolean).join(" ")
+    segments.push(status ? `response ${status}` : "response")
     if (response?.bodyExcerpt) {
       segments.push(`body=${response.bodyExcerpt}`)
     }
@@ -98,66 +82,44 @@ function formatDiagnosticsForLog(
 
   const provider = diagnostics.provider
   if (provider?.code || provider?.message) {
-    segments.push(`provider ${provider?.code ?? ''}${provider?.message ? `: ${provider.message}` : ''}`.trim())
+    segments.push(`provider ${provider?.code ?? ""}${provider?.message ? `: ${provider.message}` : ""}`.trim())
   }
 
   const transport = diagnostics.transport
   if (transport?.type || transport?.message) {
-    segments.push(
-      `transport ${transport?.type ?? 'unknown'}${transport?.message ? `: ${transport.message}` : ''}`.trim(),
-    )
+    segments.push(`transport ${transport?.type ?? "unknown"}${transport?.message ? `: ${transport.message}` : ""}`.trim())
   }
 
   const retry = diagnostics.retry
   if (retry?.attempts != null || retry?.maxAttempts != null) {
-    segments.push(
-      `retry ${retry?.attempts ?? 0}/${retry?.maxAttempts ?? '?'}${retry?.intervalMs != null ? ` (~${retry.intervalMs}ms)` : ''}`,
-    )
+    segments.push(`retry ${retry?.attempts ?? 0}/${retry?.maxAttempts ?? "?"}${retry?.intervalMs != null ? ` (~${retry.intervalMs}ms)` : ""}`)
   }
 
   if (segments.length === 0) {
-    return ''
+    return ""
   }
 
-  return ` [${segments.join('; ')}]`
+  return ` [${segments.join("; ")}]`
 }
 
 function isLatestReleaseAsset(asset: GitHubReleaseAsset) {
-  return (
-    asset.releaseId === asset.latestReleaseId &&
-    asset.releaseTagName === asset.latestReleaseTagName
-  )
+  return asset.releaseId === asset.latestReleaseId && asset.releaseTagName === asset.latestReleaseTagName
 }
 
-function buildVersionedTargetDirectory(
-  targetDirectory: string | undefined,
-  releaseTagName: string,
-) {
+function buildVersionedTargetDirectory(targetDirectory: string | undefined, releaseTagName: string) {
   if (!targetDirectory?.trim()) {
     return undefined
   }
 
-  return `${targetDirectory.replace(/\/+$/, '')}/${releaseTagName}`
+  return `${targetDirectory.replace(/\/+$/, "")}/${releaseTagName}`
 }
 
 function findManifestRecord(manifest: ReleaseSyncManifest, asset: GitHubReleaseAsset) {
-  return manifest.records.find(
-    (record) =>
-      record.repositoryKey === asset.repositoryKey &&
-      record.releaseId === asset.releaseId &&
-      record.assetId === asset.assetId,
-  )
+  return manifest.records.find((record) => record.repositoryKey === asset.repositoryKey && record.releaseId === asset.releaseId && record.assetId === asset.assetId)
 }
 
 function upsertManifestRecord(manifest: ReleaseSyncManifest, nextRecord: ReleaseSyncRecord) {
-  const nextRecords = manifest.records.filter(
-    (record) =>
-      !(
-        record.repositoryKey === nextRecord.repositoryKey &&
-        record.releaseId === nextRecord.releaseId &&
-        record.assetId === nextRecord.assetId
-      ),
-  )
+  const nextRecords = manifest.records.filter((record) => !(record.repositoryKey === nextRecord.repositoryKey && record.releaseId === nextRecord.releaseId && record.assetId === nextRecord.assetId))
   nextRecords.push(nextRecord)
 
   return {
@@ -167,23 +129,11 @@ function upsertManifestRecord(manifest: ReleaseSyncManifest, nextRecord: Release
 }
 
 function isAlreadySyncedOnNetdisk(record: ReleaseSyncRecord | undefined) {
-  return (
-    record?.status === 'synced' &&
-    Boolean(record.remoteFileId) &&
-    Boolean(record.shareUrl)
-  )
+  return record?.status === "synced" && Boolean(record.remoteFileId) && Boolean(record.shareUrl)
 }
 
-function shouldSkipWithoutDownload(
-  existingRecord: ReleaseSyncRecord | undefined,
-  asset: GitHubReleaseAsset,
-) {
-  return (
-    existingRecord?.status === 'synced' &&
-    existingRecord.assetUpdatedAt === asset.assetUpdatedAt &&
-    existingRecord.assetSize === asset.assetSize &&
-    isAlreadySyncedOnNetdisk(existingRecord)
-  )
+function shouldSkipWithoutDownload(existingRecord: ReleaseSyncRecord | undefined, asset: GitHubReleaseAsset) {
+  return existingRecord?.status === "synced" && existingRecord.assetUpdatedAt === asset.assetUpdatedAt && existingRecord.assetSize === asset.assetSize && isAlreadySyncedOnNetdisk(existingRecord)
 }
 
 function createRecordFromAttempt(input: {
@@ -194,17 +144,14 @@ function createRecordFromAttempt(input: {
   remoteFileId: string | null
   shareUrl: string | null
   paidShareUrl?: string | null
-  status: ReleaseSyncRecord['status']
+  status: ReleaseSyncRecord["status"]
   attemptedAt: string
   failureStage: NetdiskFailureStage | null
   failureMessage: string | null
   failureDiagnostics?: NetdiskFailureDiagnostics | null
 }) {
   const { asset, existingRecord } = input
-  const syncedAt =
-    input.status === 'synced'
-      ? input.attemptedAt
-      : existingRecord?.lastSyncedAt ?? null
+  const syncedAt = input.status === "synced" ? input.attemptedAt : (existingRecord?.lastSyncedAt ?? null)
 
   return {
     repositoryKey: asset.repositoryKey,
@@ -221,10 +168,7 @@ function createRecordFromAttempt(input: {
     shareUrl: input.shareUrl,
     paidShareUrl: input.paidShareUrl ?? null,
     status: input.status,
-    firstSyncedAt:
-      input.status === 'synced'
-        ? existingRecord?.firstSyncedAt ?? input.attemptedAt
-        : existingRecord?.firstSyncedAt ?? null,
+    firstSyncedAt: input.status === "synced" ? (existingRecord?.firstSyncedAt ?? input.attemptedAt) : (existingRecord?.firstSyncedAt ?? null),
     lastSyncedAt: syncedAt,
     lastAttemptedAt: input.attemptedAt,
     failureStage: input.failureStage,
@@ -262,20 +206,16 @@ function createAssetOutcome(input: {
   } satisfies ReleaseSyncAssetOutcome
 }
 
-function addOutcome(
-  repositorySummary: ReleaseSyncRepositorySummary,
-  failures: ReleaseSyncRunFailure[],
-  outcome: ReleaseSyncAssetOutcome,
-) {
+function addOutcome(repositorySummary: ReleaseSyncRepositorySummary, failures: ReleaseSyncRunFailure[], outcome: ReleaseSyncAssetOutcome) {
   repositorySummary.outcomes.push(outcome)
   repositorySummary.processedAssetCount += 1
 
-  if (outcome.status === 'synced') {
+  if (outcome.status === "synced") {
     repositorySummary.syncedCount += 1
     return
   }
 
-  if (outcome.status === 'skipped') {
+  if (outcome.status === "skipped") {
     repositorySummary.skippedCount += 1
     return
   }
@@ -294,11 +234,7 @@ function addOutcome(
   })
 }
 
-async function mapWithConcurrencyLimit<T>(
-  values: readonly T[],
-  limit: number,
-  mapper: (value: T, index: number) => Promise<void>,
-) {
+async function mapWithConcurrencyLimit<T>(values: readonly T[], limit: number, mapper: (value: T, index: number) => Promise<void>) {
   const normalizedLimit = Math.max(1, Math.trunc(limit) || 1)
   let currentIndex = 0
 
@@ -317,22 +253,18 @@ async function mapWithConcurrencyLimit<T>(
   )
 }
 
-function normalizeMetadataFailure(
-  error: unknown,
-  manifest: ReleaseSyncManifest,
-): MetadataPublicationFailure {
+function normalizeMetadataFailure(error: unknown, manifest: ReleaseSyncManifest): MetadataPublicationFailure {
   if (error instanceof MetadataPublicationError) {
     return error.details
   }
 
-  const message = error instanceof Error ? error.message : 'Unknown metadata publication error.'
+  const message = error instanceof Error ? error.message : "Unknown metadata publication error."
 
   return {
     repositoryKey: manifest.repositoryKey,
     message,
-    manifestPath:
-      manifest.blobPath ?? `${manifest.repositoryKey}/${manifest.releaseTagName ?? '<release-tag>'}`,
-    rootIndexPath: 'index.json',
+    manifestPath: manifest.blobPath ?? `${manifest.repositoryKey}/${manifest.releaseTagName ?? "<release-tag>"}`,
+    rootIndexPath: "index.json",
     manifestPersisted: false,
     occurredAt: new Date().toISOString(),
   }
@@ -340,15 +272,11 @@ function normalizeMetadataFailure(
 
 export function formatReleaseSyncRunSummary(summary: ReleaseSyncRunSummary) {
   if (summary.repositoryCount === 0) {
-    return 'GitHub release sync completed: no repositories configured.'
+    return "GitHub release sync completed: no repositories configured."
   }
 
-  const providerSegment = summary.providerName
-    ? ` through ${summary.providerName}`
-    : ''
-  const metadataSegment = summary.metadataPublicationFailure
-    ? ', metadata publication failed'
-    : ''
+  const providerSegment = summary.providerName ? ` through ${summary.providerName}` : ""
+  const metadataSegment = summary.metadataPublicationFailure ? ", metadata publication failed" : ""
 
   return [
     `GitHub release sync completed${providerSegment} for ${summary.repositoryCount} repos`,
@@ -356,7 +284,7 @@ export function formatReleaseSyncRunSummary(summary: ReleaseSyncRunSummary) {
     `${summary.syncedCount} synced`,
     `${summary.skippedCount} skipped`,
     `${summary.failedCount} failed${metadataSegment}`,
-  ].join(', ')
+  ].join(", ")
 }
 
 export function createReleaseSyncRunner(options: {
@@ -377,19 +305,11 @@ export function createReleaseSyncRunner(options: {
   return {
     async run({ signal, onAssetStart } = {}) {
       const startedAt = now().toISOString()
-      logger.info?.(
-        `[release-sync] Run started at ${startedAt} for ${options.source.targets.length} repository target(s)` +
-          (options.dryRun ? ' (dry-run)' : '') +
-          `.`,
-      )
-      logger.info?.(
-        `[release-sync] Provider: ${options.provider.providerName}, max parallel assets: ${maxParallelAssets}.`,
-      )
+      logger.info?.(`[release-sync] Run started at ${startedAt} for ${options.source.targets.length} repository target(s)` + (options.dryRun ? " (dry-run)" : "") + `.`)
+      logger.info?.(`[release-sync] Provider: ${options.provider.providerName}, max parallel assets: ${maxParallelAssets}.`)
       logger.info?.(`[release-sync] Discovering release assets...`)
       const discoveredAssets = await options.source.listReleaseAssets({ signal })
-      logger.info?.(
-        `[release-sync] Discovered ${discoveredAssets.length} asset(s) across ${options.source.targets.length} repository target(s).`,
-      )
+      logger.info?.(`[release-sync] Discovered ${discoveredAssets.length} asset(s) across ${options.source.targets.length} repository target(s).`)
       const discoveredAssetsByRepository = new Map<string, GitHubReleaseAsset[]>()
 
       for (const asset of discoveredAssets) {
@@ -403,9 +323,7 @@ export function createReleaseSyncRunner(options: {
       let metadataPublicationFailure: MetadataPublicationFailure | null = null
 
       for (const repository of options.source.targets) {
-        const repositoryAssets = (discoveredAssetsByRepository.get(repository.key) ?? []).filter(
-          isLatestReleaseAsset,
-        )
+        const repositoryAssets = (discoveredAssetsByRepository.get(repository.key) ?? []).filter(isLatestReleaseAsset)
         const repositorySummary: ReleaseSyncRepositorySummary = {
           repositoryKey: repository.key,
           discoveredAssetCount: repositoryAssets.length,
@@ -421,10 +339,7 @@ export function createReleaseSyncRunner(options: {
 
         async function ensureManifest(asset: GitHubReleaseAsset) {
           if (!manifest) {
-            manifest = await options.metadataStore.loadManifest(
-              repository.key,
-              asset.latestReleaseTagName,
-            )
+            manifest = await options.metadataStore.loadManifest(repository.key, asset.latestReleaseTagName)
           }
 
           return manifest
@@ -437,19 +352,13 @@ export function createReleaseSyncRunner(options: {
 
           manifestWriteQueue = manifestWriteQueue.then(async () => {
             const nextManifest = upsertManifestRecord(manifest!, result.record!)
-            logger.info?.(
-              `[release-sync] Persisting manifest for ${repository.key}@${nextManifest.releaseTagName ?? '<release-tag>'} after ${result.asset.assetName}...`,
-            )
+            logger.info?.(`[release-sync] Persisting manifest for ${repository.key}@${nextManifest.releaseTagName ?? "<release-tag>"} after ${result.asset.assetName}...`)
             try {
               manifest = await options.metadataStore.saveManifest(nextManifest)
-              logger.info?.(
-                `[release-sync] Manifest persisted for ${repository.key} (${manifest.blobPath ?? 'in-memory'}).`,
-              )
+              logger.info?.(`[release-sync] Manifest persisted for ${repository.key} (${manifest.blobPath ?? "in-memory"}).`)
             } catch (error) {
               metadataPublicationFailure = normalizeMetadataFailure(error, nextManifest)
-              logger.error?.(
-                `[release-sync] Metadata publication failed for ${repository.key}: ${metadataPublicationFailure.message}`,
-              )
+              logger.error?.(`[release-sync] Metadata publication failed for ${repository.key}: ${metadataPublicationFailure.message}`)
             }
           })
 
@@ -465,15 +374,13 @@ export function createReleaseSyncRunner(options: {
           await onAssetStart?.(asset)
 
           if (isScriptAsset(asset.assetName)) {
-            logger.info?.(
-              `[release-sync] Skipping ${asset.assetName}: script assets are not uploaded.`,
-            )
+            logger.info?.(`[release-sync] Skipping ${asset.assetName}: script assets are not uploaded.`)
             addOutcome(
               repositorySummary,
               failures,
               createAssetOutcome({
                 asset,
-                status: 'skipped',
+                status: "skipped",
                 message: `Skipped ${asset.assetName} because script assets are not uploaded.`,
                 sha256: null,
                 providerName: null,
@@ -484,20 +391,15 @@ export function createReleaseSyncRunner(options: {
             continue
           }
 
-          const matchingAssetExcludePattern = findMatchingAssetBlacklistPattern(
-            asset.assetName,
-            [...defaultAssetBlacklistPatterns, ...(repository.assetExcludePatterns ?? [])],
-          )
+          const matchingAssetExcludePattern = findMatchingAssetBlacklistPattern(asset.assetName, [...defaultAssetBlacklistPatterns, ...(repository.assetExcludePatterns ?? [])])
           if (matchingAssetExcludePattern) {
-            logger.info?.(
-              `[release-sync] Skipping ${asset.assetName}: matches repository exclusion rule "${matchingAssetExcludePattern}".`,
-            )
+            logger.info?.(`[release-sync] Skipping ${asset.assetName}: matches repository exclusion rule "${matchingAssetExcludePattern}".`)
             addOutcome(
               repositorySummary,
               failures,
               createAssetOutcome({
                 asset,
-                status: 'skipped',
+                status: "skipped",
                 message: `Skipped ${asset.assetName} because it matches repository exclusion rule "${matchingAssetExcludePattern}" for ${repository.key}.`,
                 sha256: null,
                 providerName: null,
@@ -514,9 +416,7 @@ export function createReleaseSyncRunner(options: {
           if (shouldSkipWithoutDownload(existingRecord, asset)) {
             logger.info?.(
               `[release-sync] Skipping ${asset.assetName}: ${
-                isAlreadySyncedOnNetdisk(existingRecord)
-                  ? 'metadata shows unchanged content (remote identity present).'
-                  : 'digest matches the existing manifest.'
+                isAlreadySyncedOnNetdisk(existingRecord) ? "metadata shows unchanged content (remote identity present)." : "digest matches the existing manifest."
               }`,
             )
             addOutcome(
@@ -524,7 +424,7 @@ export function createReleaseSyncRunner(options: {
               failures,
               createAssetOutcome({
                 asset,
-                status: 'skipped',
+                status: "skipped",
                 message: `Skipped ${asset.assetName} because metadata shows unchanged content.`,
                 sha256: existingRecord?.sha256 ?? null,
                 providerName: existingRecord?.providerName ?? null,
@@ -545,8 +445,8 @@ export function createReleaseSyncRunner(options: {
               failures,
               createAssetOutcome({
                 asset,
-                status: 'skipped',
-                message: `Dry run: would sync ${asset.assetName} to ${buildVersionedTargetDirectory(repository.targetDirectory, asset.releaseTagName) ?? '/'} through ${options.provider.providerName}.`,
+                status: "skipped",
+                message: `Dry run: would sync ${asset.assetName} to ${buildVersionedTargetDirectory(repository.targetDirectory, asset.releaseTagName) ?? "/"} through ${options.provider.providerName}.`,
                 sha256: existingRecord?.sha256 ?? null,
                 providerName: existingRecord?.providerName ?? null,
                 shareUrl: existingRecord?.shareUrl ?? null,
@@ -559,197 +459,163 @@ export function createReleaseSyncRunner(options: {
           continue
         }
 
-        await mapWithConcurrencyLimit(
-          eligibleAssets,
-          maxParallelAssets,
-          async ({ asset, existingRecord }) => {
-            let downloadedAsset:
-              | Awaited<ReturnType<GitHubReleaseSource['downloadAsset']>>
-              | undefined
+        await mapWithConcurrencyLimit(eligibleAssets, maxParallelAssets, async ({ asset, existingRecord }) => {
+          let downloadedAsset: Awaited<ReturnType<GitHubReleaseSource["downloadAsset"]>> | undefined
 
-            logger.info?.(
-              `[release-sync] Processing ${asset.assetName} (${formatBytes(asset.assetSize)}) for ${asset.repositoryKey}@${asset.releaseTagName}.`,
-            )
+          logger.info?.(`[release-sync] Processing ${asset.assetName} (${formatBytes(asset.assetSize)}) for ${asset.repositoryKey}@${asset.releaseTagName}.`)
 
-            try {
-              logger.info?.(`[release-sync] Downloading ${asset.assetName}...`)
-              downloadedAsset = await options.source.downloadAsset(asset, { signal })
-              const file = await describeFile(downloadedAsset.filePath)
-              logger.info?.(
-                `[release-sync] Downloaded ${asset.assetName}: ${formatBytes(file.byteSize)}, sha256=${file.sha256}.`,
-              )
+          try {
+            logger.info?.(`[release-sync] Downloading ${asset.assetName}...`)
+            downloadedAsset = await options.source.downloadAsset(asset, { signal })
+            const file = await describeFile(downloadedAsset.filePath)
+            logger.info?.(`[release-sync] Downloaded ${asset.assetName}: ${formatBytes(file.byteSize)}, sha256=${file.sha256}.`)
 
-              if (
-                existingRecord &&
-                isAlreadySyncedOnNetdisk(existingRecord) &&
-                existingRecord.sha256 === file.sha256
-              ) {
-                logger.info?.(
-                  `[release-sync] Skipping ${asset.assetName}: local digest matches the existing manifest.`,
-                )
-                resultByAssetId.set(asset.assetId, {
-                  asset,
-                  outcome: createAssetOutcome({
-                    asset,
-                    status: 'skipped',
-                    message: `Skipped ${asset.assetName} because the digest matches the existing manifest.`,
-                    sha256: file.sha256,
-                    providerName: existingRecord.providerName,
-                    shareUrl: existingRecord.shareUrl,
-                    failureStage: null,
-                  }),
-                  record: createRecordFromAttempt({
-                    asset,
-                    existingRecord,
-                    sha256: file.sha256,
-                    providerName: existingRecord.providerName,
-                    remoteFileId: existingRecord.remoteFileId,
-                    shareUrl: existingRecord.shareUrl,
-                    status: 'synced',
-                    attemptedAt: now().toISOString(),
-                    failureStage: null,
-                    failureMessage: null,
-                  }),
-                })
-                await persistAssetResult(resultByAssetId.get(asset.assetId))
-                return
-              }
-
-              try {
-                logger.info?.(
-                  `[release-sync] Uploading ${asset.assetName} to ${buildVersionedTargetDirectory(repository.targetDirectory, asset.releaseTagName) ?? '/'} through ${options.provider.providerName}...`,
-                )
-                const receipt = assertValidNetdiskUploadReceipt(
-                  options.provider.providerName,
-                  asset,
-                  await options.provider.uploadAsset({
-                    asset,
-                    file,
-                    destination: {
-                      repositoryKey: repository.key,
-                      targetDirectory: buildVersionedTargetDirectory(
-                        repository.targetDirectory,
-                        asset.releaseTagName,
-                      ),
-                    },
-                    signal,
-                  }),
-                )
-
-                resultByAssetId.set(asset.assetId, {
-                  asset,
-                  outcome: createAssetOutcome({
-                    asset,
-                    status: 'synced',
-                    message: `Synced ${asset.assetName} through ${receipt.providerName}.`,
-                    sha256: file.sha256,
-                    providerName: receipt.providerName,
-                    shareUrl: receipt.shareUrl,
-                    paidShareUrl: receipt.paidShareUrl,
-                    failureStage: null,
-                  }),
-                  record: createRecordFromAttempt({
-                    asset,
-                    existingRecord,
-                    sha256: file.sha256,
-                    providerName: receipt.providerName,
-                    remoteFileId: receipt.remoteFileId,
-                    shareUrl: receipt.shareUrl,
-                    paidShareUrl: receipt.paidShareUrl,
-                    status: 'synced',
-                    attemptedAt: receipt.uploadedAt,
-                    failureStage: null,
-                    failureMessage: null,
-                  }),
-                })
-                logger.info?.(
-                  `[release-sync] Synced ${asset.assetName} through ${receipt.providerName}: ${receipt.shareUrl}`,
-                )
-              } catch (error) {
-                const failure = normalizeNetdiskUploadError(
-                  options.provider.providerName,
-                  asset,
-                  error,
-                  now(),
-                )
-                logger.error?.(
-                  `[release-sync] Upload failed for ${asset.assetName} (${failure.providerName}/${failure.stage}): ${failure.message}` +
-                    formatDiagnosticsForLog(failure.diagnostics),
-                )
-
-                resultByAssetId.set(asset.assetId, {
-                  asset,
-                  outcome: createAssetOutcome({
-                    asset,
-                    status: 'upload_failed',
-                    message: failure.message,
-                    sha256: file.sha256,
-                    providerName: failure.providerName,
-                    shareUrl: existingRecord?.shareUrl ?? null,
-                    failureStage: failure.stage,
-                    failureOccurredAt: failure.occurredAt,
-                    failureDiagnostics: failure.diagnostics ?? null,
-                  }),
-                  record: createRecordFromAttempt({
-                    asset,
-                    existingRecord,
-                    sha256: file.sha256,
-                    providerName: failure.providerName,
-                    remoteFileId: existingRecord?.remoteFileId ?? null,
-                    shareUrl: existingRecord?.shareUrl ?? null,
-                    status: 'upload_failed',
-                    attemptedAt: failure.occurredAt,
-                    failureStage: failure.stage,
-                    failureMessage: failure.message,
-                    failureDiagnostics: failure.diagnostics ?? null,
-                  }),
-                })
-              }
-            } catch (error) {
-              const message = error instanceof Error ? error.message : 'Unknown download error.'
-              logger.error?.(
-                `[release-sync] Download failed for ${asset.assetName}: ${message}` +
-                  (error instanceof Error && error.stack ? `\n${error.stack}` : ''),
-              )
+            if (existingRecord && isAlreadySyncedOnNetdisk(existingRecord) && existingRecord.sha256 === file.sha256) {
+              logger.info?.(`[release-sync] Skipping ${asset.assetName}: local digest matches the existing manifest.`)
               resultByAssetId.set(asset.assetId, {
                 asset,
                 outcome: createAssetOutcome({
                   asset,
-                  status: 'download_failed',
-                  message,
-                  sha256: null,
-                  providerName: existingRecord?.providerName ?? null,
-                  shareUrl: existingRecord?.shareUrl ?? null,
+                  status: "skipped",
+                  message: `Skipped ${asset.assetName} because the digest matches the existing manifest.`,
+                  sha256: file.sha256,
+                  providerName: existingRecord.providerName,
+                  shareUrl: existingRecord.shareUrl,
                   failureStage: null,
                 }),
                 record: createRecordFromAttempt({
                   asset,
                   existingRecord,
-                  sha256: null,
-                  providerName: existingRecord?.providerName ?? null,
-                  remoteFileId: existingRecord?.remoteFileId ?? null,
-                  shareUrl: existingRecord?.shareUrl ?? null,
-                  status: 'download_failed',
+                  sha256: file.sha256,
+                  providerName: existingRecord.providerName,
+                  remoteFileId: existingRecord.remoteFileId,
+                  shareUrl: existingRecord.shareUrl,
+                  status: "synced",
                   attemptedAt: now().toISOString(),
                   failureStage: null,
-                  failureMessage: message,
-                  failureDiagnostics: null,
+                  failureMessage: null,
                 }),
               })
-            } finally {
-              try {
-                await downloadedAsset?.cleanup()
-              } catch (error) {
-                const message = error instanceof Error ? error.message : String(error)
-                logger.error?.(
-                  `[release-sync] Failed to clean temporary asset directory for ${asset.repositoryKey}:${asset.assetName}: ${message}`,
-                )
-              }
+              await persistAssetResult(resultByAssetId.get(asset.assetId))
+              return
             }
 
-            await persistAssetResult(resultByAssetId.get(asset.assetId))
-          },
-        )
+            try {
+              logger.info?.(
+                `[release-sync] Uploading ${asset.assetName} to ${buildVersionedTargetDirectory(repository.targetDirectory, asset.releaseTagName) ?? "/"} through ${options.provider.providerName}...`,
+              )
+              const receipt = assertValidNetdiskUploadReceipt(
+                options.provider.providerName,
+                asset,
+                await options.provider.uploadAsset({
+                  asset,
+                  file,
+                  destination: {
+                    repositoryKey: repository.key,
+                    targetDirectory: buildVersionedTargetDirectory(repository.targetDirectory, asset.releaseTagName),
+                  },
+                  signal,
+                }),
+              )
+
+              resultByAssetId.set(asset.assetId, {
+                asset,
+                outcome: createAssetOutcome({
+                  asset,
+                  status: "synced",
+                  message: `Synced ${asset.assetName} through ${receipt.providerName}.`,
+                  sha256: file.sha256,
+                  providerName: receipt.providerName,
+                  shareUrl: receipt.shareUrl,
+                  paidShareUrl: receipt.paidShareUrl,
+                  failureStage: null,
+                }),
+                record: createRecordFromAttempt({
+                  asset,
+                  existingRecord,
+                  sha256: file.sha256,
+                  providerName: receipt.providerName,
+                  remoteFileId: receipt.remoteFileId,
+                  shareUrl: receipt.shareUrl,
+                  paidShareUrl: receipt.paidShareUrl,
+                  status: "synced",
+                  attemptedAt: receipt.uploadedAt,
+                  failureStage: null,
+                  failureMessage: null,
+                }),
+              })
+              logger.info?.(`[release-sync] Synced ${asset.assetName} through ${receipt.providerName}: ${receipt.shareUrl}`)
+            } catch (error) {
+              const failure = normalizeNetdiskUploadError(options.provider.providerName, asset, error, now())
+              logger.error?.(`[release-sync] Upload failed for ${asset.assetName} (${failure.providerName}/${failure.stage}): ${failure.message}` + formatDiagnosticsForLog(failure.diagnostics))
+
+              resultByAssetId.set(asset.assetId, {
+                asset,
+                outcome: createAssetOutcome({
+                  asset,
+                  status: "upload_failed",
+                  message: failure.message,
+                  sha256: file.sha256,
+                  providerName: failure.providerName,
+                  shareUrl: existingRecord?.shareUrl ?? null,
+                  failureStage: failure.stage,
+                  failureOccurredAt: failure.occurredAt,
+                  failureDiagnostics: failure.diagnostics ?? null,
+                }),
+                record: createRecordFromAttempt({
+                  asset,
+                  existingRecord,
+                  sha256: file.sha256,
+                  providerName: failure.providerName,
+                  remoteFileId: existingRecord?.remoteFileId ?? null,
+                  shareUrl: existingRecord?.shareUrl ?? null,
+                  status: "upload_failed",
+                  attemptedAt: failure.occurredAt,
+                  failureStage: failure.stage,
+                  failureMessage: failure.message,
+                  failureDiagnostics: failure.diagnostics ?? null,
+                }),
+              })
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Unknown download error."
+            logger.error?.(`[release-sync] Download failed for ${asset.assetName}: ${message}` + (error instanceof Error && error.stack ? `\n${error.stack}` : ""))
+            resultByAssetId.set(asset.assetId, {
+              asset,
+              outcome: createAssetOutcome({
+                asset,
+                status: "download_failed",
+                message,
+                sha256: null,
+                providerName: existingRecord?.providerName ?? null,
+                shareUrl: existingRecord?.shareUrl ?? null,
+                failureStage: null,
+              }),
+              record: createRecordFromAttempt({
+                asset,
+                existingRecord,
+                sha256: null,
+                providerName: existingRecord?.providerName ?? null,
+                remoteFileId: existingRecord?.remoteFileId ?? null,
+                shareUrl: existingRecord?.shareUrl ?? null,
+                status: "download_failed",
+                attemptedAt: now().toISOString(),
+                failureStage: null,
+                failureMessage: message,
+                failureDiagnostics: null,
+              }),
+            })
+          } finally {
+            try {
+              await downloadedAsset?.cleanup()
+            } catch (error) {
+              const message = error instanceof Error ? error.message : String(error)
+              logger.error?.(`[release-sync] Failed to clean temporary asset directory for ${asset.repositoryKey}:${asset.assetName}: ${message}`)
+            }
+          }
+
+          await persistAssetResult(resultByAssetId.get(asset.assetId))
+        })
 
         await manifestWriteQueue
 
@@ -760,12 +626,7 @@ export function createReleaseSyncRunner(options: {
           }
         }
 
-        if (
-          !options.dryRun &&
-          options.provider.cleanupVersions &&
-          repositorySummary.failedCount === 0 &&
-          repositoryAssets.length > 0
-        ) {
+        if (!options.dryRun && options.provider.cleanupVersions && repositorySummary.failedCount === 0 && repositoryAssets.length > 0) {
           const cleanupAsset = repositoryAssets[0]!
           try {
             repositorySummary.cleanup = await options.provider.cleanupVersions({
@@ -778,9 +639,8 @@ export function createReleaseSyncRunner(options: {
               `[release-sync] Cleanup completed for ${repository.key}: ${repositorySummary.cleanup.deletedVersionCount} deleted, ${repositorySummary.cleanup.retainedVersionCount} retained.`,
             )
           } catch (error) {
-            const message = error instanceof Error ? error.message : 'Unknown cleanup error.'
-            const diagnostics =
-              error instanceof NetdiskProviderError ? error.diagnostics ?? null : null
+            const message = error instanceof Error ? error.message : "Unknown cleanup error."
+            const diagnostics = error instanceof NetdiskProviderError ? (error.diagnostics ?? null) : null
             repositorySummary.failedCount += 1
             failures.push({
               repositoryKey: repository.key,
@@ -788,21 +648,16 @@ export function createReleaseSyncRunner(options: {
               assetId: cleanupAsset.assetId,
               assetName: `${cleanupAsset.releaseTagName} cleanup`,
               providerName: options.provider.providerName,
-              failureStage: 'cleanup',
+              failureStage: "cleanup",
               message,
               occurredAt: now().toISOString(),
               diagnostics,
             })
-            logger.error?.(
-              `[release-sync] Cleanup failed for ${repository.key}: ${message}` +
-                formatDiagnosticsForLog(diagnostics),
-            )
+            logger.error?.(`[release-sync] Cleanup failed for ${repository.key}: ${message}` + formatDiagnosticsForLog(diagnostics))
           }
         }
 
-        logger.info?.(
-          `[release-sync] Repository ${repository.key} done: ${repositorySummary.syncedCount} synced, ${repositorySummary.skippedCount} skipped, ${repositorySummary.failedCount} failed.`,
-        )
+        logger.info?.(`[release-sync] Repository ${repository.key} done: ${repositorySummary.syncedCount} synced, ${repositorySummary.skippedCount} skipped, ${repositorySummary.failedCount} failed.`)
 
         repositories.push(repositorySummary)
       }
@@ -823,21 +678,15 @@ export function createReleaseSyncRunner(options: {
       if (totals.failed > 0 && failures.length > 0) {
         logger.error?.(`[release-sync] ${failures.length} failure(s) recorded:`)
         for (const failure of failures) {
-          const stageSegment = failure.failureStage ? ` (${failure.failureStage})` : ''
-          logger.error?.(
-            `[release-sync]   - ${failure.assetName}${stageSegment}: ${failure.message}` +
-              formatDiagnosticsForLog(failure.diagnostics),
-          )
+          const stageSegment = failure.failureStage ? ` (${failure.failureStage})` : ""
+          logger.error?.(`[release-sync]   - ${failure.assetName}${stageSegment}: ${failure.message}` + formatDiagnosticsForLog(failure.diagnostics))
         }
       }
 
-      const finalMetadataPublicationFailure: MetadataPublicationFailure | null =
-        metadataPublicationFailure
+      const finalMetadataPublicationFailure: MetadataPublicationFailure | null = metadataPublicationFailure
       const reportMetadataFailure = (failure: MetadataPublicationFailure | null) => {
         if (!failure) return
-        logger.error?.(
-          `[release-sync] Metadata publication failed for ${failure.repositoryKey}: ${failure.message}`,
-        )
+        logger.error?.(`[release-sync] Metadata publication failed for ${failure.repositoryKey}: ${failure.message}`)
       }
       reportMetadataFailure(finalMetadataPublicationFailure)
 
