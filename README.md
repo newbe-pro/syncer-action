@@ -1,6 +1,6 @@
 # syncer-action
 
-`syncer-action` runs GitHub Release to 123Pan synchronization directly inside GitHub Actions. The repository list and sync behavior are stored in-repo as YAML, while release metadata is stored as assets on this repository's latest **draft (drafter) release** so other applications can continue reading the same `manifest.json` and `index.json` contract.
+`syncer-action` runs GitHub Release to 123Pan synchronization directly inside GitHub Actions. The repository list and sync behavior are stored in-repo as YAML, while release metadata is stored as JSON objects in a Cloudflare R2 bucket so other applications can continue reading the same `manifest.json` and `index.json` contract.
 
 ## Required Secrets
 
@@ -10,10 +10,15 @@
 - `NETDISK_123PAN_CLIENT_SECRET`
 - `NETDISK_123PAN_UID`
 
+Cloudflare R2 (metadata storage):
+
+- `R2_ACCESS_KEY_ID`
+- `R2_SECRET_ACCESS_KEY`
+
 GitHub:
 
 - `GITHUB_TOKEN` is provided automatically in Actions as `${{ github.token }}`
-- The workflow needs `contents: write` so metadata assets can be uploaded to the draft release
+- The workflow declares `contents: write` and `actions: write`
 
 ## Config File
 
@@ -53,7 +58,7 @@ repositories:
 contain additional case-insensitive filename glob patterns. Matching assets are
 reported as `skipped` before download, upload, or share processing.
 
-`metadataStorage.owner` / `metadataStorage.repo` default to `GITHUB_REPOSITORY` (the Action repository). `prefix` defaults to `release-sync`. `releaseSelector` currently only supports `latest-draft`.
+`prefix` defaults to `release-sync`. `releaseSelector` is still accepted and only supports `latest-draft`, but the R2 metadata store does not read a release, so it has no effect on where metadata goes.
 
 `targetDirectory` is the remote base directory. The runner appends the current `releaseTagName`, so `/syncer/powertoys` becomes `/syncer/powertoys/v0.90.0` during upload.
 
@@ -78,26 +83,26 @@ time, version name, and remote ID. Older directories are moved to the
 reported as a `cleanup` stage failure; uploads are never cleaned while they
 are still in progress.
 
-## Draft Release Metadata Paths
+## Metadata Paths
 
-Logical storage paths (serialized as `blobPath` in JSON; not Azure Blob paths):
+Object keys in the R2 bucket (also serialized as `blobPath` in JSON):
 
 - Per-software manifests: `<prefix>/<owner>/<repo>/manifest.json` (one file per repository; all release tags share this file)
 - Root index: `<prefix>/index.json`
 
-Because GitHub release assets are a flat file list, each logical path is stored as a single asset name with `/` replaced by `__` (for example `release-sync__openai__codex__manifest.json`).
-
-These JSON documents are written to the latest draft release assets, not committed back to the repository. A draft release must already exist (for example via release-drafter). Keeping one asset per software avoids exploding the draft release file list as release tags accumulate.
+These JSON documents are written to R2, not committed back to the repository. The public base URL defaults to `https://syncer.hagicode.com` (`DEFAULT_R2_PUBLIC_ENDPOINT` in `src/metadata/r2-manifest-store.ts`). The `src/metadata/drafter-release-manifest-store.ts` module is no longer used by the runner; it is kept with its tests only.
 
 ## Workflow Usage
 
 Dispatch `Release Sync` from the Actions tab:
 
 1. Leave `repositories` empty to sync every repository listed in the config file.
-2. Provide a subset such as `microsoft/PowerToys,PowerShell/PowerShell` when you only want selected repositories.
-3. Set `dry_run=true` to resolve the matrix and plan without uploading to 123Pan or rewriting draft-release metadata.
+2. Provide a subset such as `microsoft/PowerToys,PowerShell/PowerShell` when you only want selected repositories. Use the `targets` input in the same way to select target names.
+3. Set `dry_run=true` to resolve the matrix and plan without uploading to 123Pan or writing metadata to R2.
 
 ## Local Commands
+
+Requires Node.js 22 or newer (`engines` in `package.json`).
 
 ```bash
 npm install
@@ -112,4 +117,6 @@ Environment variables for local runs:
 - `GITHUB_TOKEN`
 - `NETDISK_123PAN_CLIENT_ID`
 - `NETDISK_123PAN_CLIENT_SECRET`
-- `GITHUB_REPOSITORY` (optional override for metadata storage owner/repo when not set in config)
+- `NETDISK_123PAN_UID` (only needed when paid shares are enabled)
+- `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`
+- `R2_ENDPOINT` (optional; defaults to the endpoint in `src/metadata/r2-manifest-store.ts`)
