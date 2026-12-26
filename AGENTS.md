@@ -20,6 +20,7 @@ A GitHub Action (run as a scheduled and manual workflow) that copies GitHub Rele
 - `syncer-action.config.yml`: the live list of repositories and targets. `syncer-action.config.example.yml` is the documented template.
 - `.github/workflows/release-sync.yml`: the `Release Sync` workflow (cron every 6 hours plus manual dispatch with `repositories`, `targets` and `dry_run` inputs).
 - `.gitea/workflows/sync-main.yml`: keeps GitHub's `main` following the NAS `main` (fast-forward only).
+- `.hagicode/project.yaml`: declares the workflow form (`local-hub-source`) and the skill kits.
 - `tests/`: Vitest tests, mirroring `src/`.
 
 ## Commands
